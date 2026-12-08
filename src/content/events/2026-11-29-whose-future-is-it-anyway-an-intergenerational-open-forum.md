@@ -11,6 +11,7 @@ description: 'A generational divide increasingly shapes how age groups view poli
 topics:
   - Ethics & Philosophy
   - Society & Politics
+membersOnly: true
 ---
 
 Today, more so than before, a generational divide shapes how age groups view politics and resource allocation. Older generations often prioritize stability, fiscal caution, and gradual reform, whereas younger generations tend to demand urgent climate action, affordable housing, and debt relief. These differences can lead to tension, misunderstanding, and polarization.
