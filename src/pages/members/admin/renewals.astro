@@ -1,0 +1,33 @@
+---
+export const prerender = false;
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import MembersAdminHeader from '../../../components/MembersAdminHeader.astro';
+import '../../../styles/global.css';
+import { getRenewals, getDirectory, committeeOutbox } from '../../../lib/membersStore';
+import { formatDay, formatMoney, pacificDay, RENEWAL_TYPES } from '../../../lib/memberFields';
+
+const [renewals, directory, outbox] = await Promise.all([getRenewals(), getDirectory(), committeeOutbox.list()]);
+const unsent = new Set(outbox.map(m => m.id));
+const nameOf = (id: string) => directory.find(m => m.id === id)?.name;
+---
+
+<BaseLayout title="Renewals - Humanists of Greater Portland">
+  <MembersAdminHeader title="Renewals" current="renewals"
+    intro="Renewals made on the website. Each one is emailed to the Membership Committee, who check the payment and update their spreadsheet. There's nothing to approve here." />
+
+  <section class="py-10 bg-white">
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+      {renewals.length === 0 && <p class="text-neutral-600">No one has renewed online yet.</p>}
+      <ul class="divide-y divide-neutral-200">
+        {renewals.slice(0, 200).map(r => (
+          <li class="py-4">
+            <p class="font-semibold text-neutral-900">{r.memberIds.map((id, i) => nameOf(id) ?? (i === 0 ? r.memberName : null)).filter(Boolean).join(' and ')}{r.partnerName && ` and ${r.partnerName}`}</p>
+            <p class="text-neutral-700">{formatDay(pacificDay(new Date(r.at)))} · {RENEWAL_TYPES[r.type]} · {r.amount > 0 ? formatMoney(r.amount) : 'No payment'}{r.wantsLifetime && ' · Asked for lifetime membership'}</p>
+            {r.paypalOrderId && <p class="text-neutral-600">PayPal payment number: <span class="font-mono">{r.paypalOrderId}</span></p>}
+            {unsent.has(r.id) && <p class="text-red-800 font-semibold">Not emailed to the committee yet. The website tries again every hour.</p>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+</BaseLayout>

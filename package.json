@@ -11,11 +11,19 @@
   "dependencies": {
     "@astrojs/netlify": "^6.6.5",
     "@astrojs/react": "^4.4.2",
+    "@netlify/blobs": "^10.7.9",
+    "@netlify/database": "^2.0.6",
+    "@netlify/identity": "^2.0.1",
     "@tailwindcss/typography": "^0.5.19",
     "@tailwindcss/vite": "^4.1.18",
     "@tinacms/cli": "^4.0.5",
     "astro": "^5.16.6",
+    "netlify-identity-widget": "^2.0.3",
     "tailwindcss": "^4.1.18",
     "tinacms": "^3.15.2"
+  },
+  "devDependencies": {
+    "@netlify/functions": "^5.3.0",
+    "@types/netlify-identity-widget": "^1.9.7"
   }
 }

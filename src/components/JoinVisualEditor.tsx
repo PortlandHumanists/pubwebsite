@@ -330,7 +330,7 @@ export function JoinVisualEditor({ query, variables, data }: Props) {
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
                     <h3 className="text-2xl font-bold text-neutral-900 mb-2">Welcome to HGP!</h3>
-                    <p className="text-neutral-600 mb-4">Your membership has been submitted. We're glad to have you!</p>
+                    <p className="text-neutral-600 mb-4">We have your details, and we're glad to have you!</p>
                     <p className="text-sm text-neutral-500">
                       Questions? Email{' '}
                       <a href="mailto:info@portlandhumanists.org" className="text-[var(--hgp-primary)] underline">

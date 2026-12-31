@@ -1,0 +1,167 @@
+---
+export const prerender = false;
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import '../../styles/global.css';
+import { getUserFromRequest } from '../../lib/identity';
+
+const user = await getUserFromRequest(Astro.request, Astro.url.origin);
+// Only ever send people to a page on this site.
+const wanted = new URL(Astro.url.searchParams.get('redirect') || '/members', Astro.url.origin);
+const redirectTo = wanted.origin === Astro.url.origin ? wanted.pathname + wanted.search : '/members';
+// Someone already logged in may still be opening an invitation or password
+// link, perhaps for a different person on a shared computer.
+const fromEmailLink = Astro.url.searchParams.has('email-link');
+if (user && !fromEmailLink) return Astro.redirect(redirectTo);
+---
+
+<BaseLayout title="Member Login - Humanists of Greater Portland">
+  <section class="hgp-cta text-white py-16">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+      <h1 class="text-4xl md:text-5xl font-bold mb-4">Members Area</h1>
+      <p class="text-xl text-[var(--hgp-on-primary)]">Log in to see the membership list, sign-up sheets, and members-only videos.</p>
+    </div>
+  </section>
+
+  <section class="py-16 bg-white">
+    <div class="max-w-md mx-auto px-4">
+      {user && (
+        <p class="mb-6 rounded-lg border border-[var(--hgp-gold)]/40 bg-[var(--hgp-gold-soft)] px-4 py-3 text-neutral-900">
+          You're logged in as <strong>{user.name}</strong>. If this link is for someone else, choosing a password will log {user.name} out on this device.
+          Not what you wanted? <a href="/members" class="font-semibold underline">Go to the Members Area</a>.
+        </p>
+      )}
+      <p class="mb-6 rounded-lg bg-[var(--hgp-surface)] px-4 py-3 text-neutral-800">
+        <strong>First time here?</strong> If you had a password on the old members site, use it below.
+        If you didn't, or you've forgotten it, <a href="#get-link" class="font-semibold text-[var(--hgp-primary)] underline">we'll email you a link</a> instead.
+      </p>
+      <form id="login-form" data-redirect={redirectTo}>
+        <label class="block text-sm font-medium text-neutral-700 mb-1" for="login">Username or email</label>
+        <input id="login" name="login" autocomplete="username" required
+          class="w-full border border-neutral-300 rounded-lg px-3 py-2.5 mb-4" />
+        <label class="block text-sm font-medium text-neutral-700 mb-1" for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required
+          class="w-full border border-neutral-300 rounded-lg px-3 py-2.5 mb-2" />
+        <label class="inline-flex items-center gap-2 text-sm text-neutral-700 mb-4 cursor-pointer">
+          <input type="checkbox" id="show-password" /> Show password
+        </label>
+        <button type="submit" id="login-submit"
+          class="w-full bg-[var(--hgp-primary)] text-white px-6 py-3 rounded-lg font-semibold hover:bg-[var(--hgp-mid)] transition-colors">
+          Log in
+        </button>
+        <p id="login-error" role="alert" class="hidden text-red-700 font-medium mt-4"></p>
+      </form>
+
+      <div class="border-t border-neutral-200 mt-8 pt-6">
+        <h2 id="get-link" class="text-xl font-bold text-neutral-900 mb-2 scroll-mt-28">Forgot your password, or don't have one?</h2>
+        <p class="text-neutral-600 mb-4">Enter your email address and we'll send you a link to choose a new password.</p>
+        <form id="help-form">
+          <label class="block text-sm font-medium text-neutral-700 mb-1" for="help-email">Email address</label>
+          <input id="help-email" type="email" autocomplete="email" required
+            class="w-full border border-neutral-300 rounded-lg px-3 py-2.5 mb-4" />
+          <button type="submit" id="help-submit"
+            class="w-full border-2 border-[var(--hgp-primary)] text-[var(--hgp-primary)] px-6 py-3 rounded-lg font-semibold hover:bg-[var(--hgp-surface)] transition-colors">
+            Email me a link
+          </button>
+        </form>
+        <p id="help-message" role="status" class="hidden mt-4 rounded-lg bg-[var(--hgp-surface)] px-4 py-3 text-neutral-800"></p>
+        <p class="text-neutral-600 mt-6">
+          Still stuck? Email <a href="mailto:info@portlandhumanists.org" class="text-[var(--hgp-primary)] hover:underline">info@portlandhumanists.org</a>.
+        </p>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  import netlifyIdentity from 'netlify-identity-widget';
+
+  const form = document.getElementById('login-form') as HTMLFormElement;
+  const errorEl = document.getElementById('login-error')!;
+  const submitBtn = document.getElementById('login-submit') as HTMLButtonElement;
+  const redirectTo = form?.dataset.redirect || '/members';
+
+  function showError(msg: string) {
+    errorEl.textContent = msg;
+    errorEl.classList.remove('hidden');
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Log in';
+  }
+
+  async function establishSession(token: string, refreshToken?: string) {
+    const res = await fetch('/api/members/session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, refresh_token: refreshToken }),
+    });
+    if (res.ok) window.location.href = redirectTo;
+    else showError('Login succeeded but the session could not be created — please try again.');
+  }
+
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    errorEl.classList.add('hidden');
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Logging in…';
+
+    const body = JSON.stringify({
+      login: (document.getElementById('login') as HTMLInputElement).value,
+      password: (document.getElementById('password') as HTMLInputElement).value,
+    });
+    const headers = { 'Content-Type': 'application/json' };
+
+    try {
+      if (import.meta.env.DEV) {
+        // Dev twin validates old-site credentials and sets the cookie itself.
+        const res = await fetch('/api/members/login', { method: 'POST', headers, body });
+        if (res.ok) window.location.href = redirectTo;
+        else showError((await res.json()).error ?? 'Invalid login or password');
+      } else {
+        // Production: bridge function returns Identity tokens.
+        const res = await fetch('/.netlify/functions/auth-bridge', { method: 'POST', headers, body });
+        if (res.ok) {
+          const tokens = await res.json();
+          await establishSession(tokens.access_token, tokens.refresh_token);
+        } else {
+          showError((await res.json().catch(() => ({}))).error ?? 'Invalid login or password');
+        }
+      }
+    } catch {
+      showError('Something went wrong — please try again.');
+    }
+  });
+
+  // Identity widget handles recovery emails, invites, and email confirmations
+  // (their token fragments land on this page via the BaseLayout redirect).
+  const apiUrl = import.meta.env.PUBLIC_IDENTITY_API_URL as string | undefined;
+  netlifyIdentity.init(apiUrl ? { APIUrl: apiUrl } : undefined);
+  netlifyIdentity.on('login', async (user) => {
+    netlifyIdentity.close();
+    await establishSession(await user.jwt(), (user as any).token?.refresh_token);
+  });
+
+  document.getElementById('show-password')?.addEventListener('change', (e) => {
+    (document.getElementById('password') as HTMLInputElement).type = (e.target as HTMLInputElement).checked ? 'text' : 'password';
+  });
+
+  const helpBtn = document.getElementById('help-submit') as HTMLButtonElement;
+  const helpMsg = document.getElementById('help-message')!;
+  document.getElementById('help-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const login = (document.getElementById('help-email') as HTMLInputElement).value.trim();
+    helpBtn.disabled = true;
+    helpBtn.textContent = 'Sending…';
+    let message = 'Something went wrong. Please try again in a few minutes.';
+    try {
+      const res = import.meta.env.DEV ? new Response('{}') : await fetch('/.netlify/functions/login-help', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login }),
+      });
+      if (res.ok) {
+        message = `If ${login} is on our member list, an email with a link is on its way. It can take a few minutes. If you don't see it, check your spam or junk folder.`;
+      }
+    } catch { /* keep the error message */ }
+    helpMsg.textContent = message;
+    helpMsg.classList.remove('hidden');
+    helpBtn.disabled = false;
+    helpBtn.textContent = 'Email me a link';
+  });
+</script>

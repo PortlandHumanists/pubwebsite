@@ -1,0 +1,99 @@
+---
+export const prerender = false;
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import '../../styles/global.css';
+import { getDirectory, emailsOf } from '../../lib/membersStore';
+import { visibleMember } from '../../lib/memberView';
+import { initials, photoUrl } from '../../lib/memberFields';
+
+const viewer = Astro.locals.member!;
+const hiddenNote = (m: { hidden?: string[] }, key: string) =>
+  viewer.isAdmin && m.hidden?.includes(key) ? ' (hidden)' : '';
+// Members see their own hidden fields and admins see everyone's, marked.
+const members = (await getDirectory())
+  .map(m => visibleMember(m, viewer.isAdmin || emailsOf(m).includes(viewer.email.toLowerCase())))
+  .sort((a, b) => a.name.localeCompare(b.name));
+const showSince = members.some(m => m.memberSince);
+const link = (id: string) => `/members/member/${encodeURIComponent(id)}`;
+---
+
+<BaseLayout title="Membership List - Humanists of Greater Portland">
+  <section class="hgp-cta text-white py-12">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+      <a href="/members" class="inline-flex items-center gap-2 text-[var(--hgp-on-primary)] hover:text-white mb-4 transition-colors">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg>
+        Members Area
+      </a>
+      <h1 class="text-4xl font-bold mb-2">Membership List</h1>
+      <p class="text-[var(--hgp-on-primary)]">
+        Contact information is for member use only — please don't share it outside HGP.
+        Control what's shown about you in <a href="/members/profile" class="underline hover:no-underline">My Profile</a>.
+      </p>
+    </div>
+  </section>
+
+  <section class="py-12 bg-white">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+      <input
+        id="member-search"
+        type="search"
+        placeholder={`Search ${members.length} members by name, city, or HGP role…`}
+        class="w-full md:w-[34rem] border border-neutral-300 rounded-lg px-4 py-2.5 mb-3"
+      />
+      <p class="text-neutral-600 mb-6">Click a name to see that member's page.</p>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left">
+          <thead>
+            <tr class="border-b-2 border-neutral-200 text-sm text-neutral-500 uppercase tracking-wide">
+              <th class="py-3 pr-4">Name</th>
+              <th class="py-3 pr-4 hidden md:table-cell">Email</th>
+              <th class="py-3 pr-4 hidden md:table-cell">Phone</th>
+              <th class="py-3 pr-4 hidden md:table-cell">City</th>
+              {showSince && <th class="py-3 hidden md:table-cell">Member since</th>}
+            </tr>
+          </thead>
+          <tbody id="member-rows">
+            {members.map(m => (
+              <tr class="border-b border-neutral-100 hover:bg-neutral-50" data-search={`${m.name} ${m.city ?? ''} ${m.interests ?? ''}`.toLowerCase()}>
+                <td class="py-3 pr-4 font-medium text-neutral-900">
+                  <div class="flex items-center gap-3">
+                    {photoUrl(m)
+                      ? <a href={link(m.id)} tabindex="-1" aria-hidden="true" class="shrink-0"><img src={photoUrl(m)} alt="" loading="lazy" class="w-12 h-12 rounded-full object-cover" /></a>
+                      : <span class="w-12 h-12 rounded-full bg-[var(--hgp-surface)] text-[var(--hgp-primary)] text-sm font-semibold flex items-center justify-center shrink-0">{initials(m.name)}</span>}
+                    <div>
+                      <a href={link(m.id)} class="text-[var(--hgp-primary)] underline underline-offset-4 font-semibold">{m.name}</a>{m.lifetime && <span class="ml-2 text-xs font-semibold bg-[var(--hgp-gold-soft)] text-[var(--hgp-gold-ink)] px-1.5 py-0.5 rounded">Lifetime</span>}
+                      {m.interests && <div class="text-xs text-neutral-500 font-normal"><span class="italic">Self-described:</span> {m.interests}</div>}
+                      {m.city && <div class="md:hidden text-xs text-neutral-500 font-normal">{m.city}</div>}
+                    </div>
+                  </div>
+                </td>
+                <td class="py-3 pr-4 hidden md:table-cell">{m.email ? <><a href={`mailto:${m.email}`} class="text-[var(--hgp-primary)] hover:underline">{m.email}</a><span class="text-xs text-neutral-400">{hiddenNote(m, 'email')}</span></> : <span class="text-neutral-400">—</span>}</td>
+                <td class="py-3 pr-4 hidden md:table-cell">{m.phone ? <><a href={`tel:${m.phone}`} class="hover:underline">{m.phone}</a><span class="text-xs text-neutral-400">{hiddenNote(m, 'phone')}</span></> : <span class="text-neutral-400">—</span>}</td>
+                <td class="py-3 pr-4 hidden md:table-cell">{m.city ? <>{m.city}<span class="text-xs text-neutral-400">{hiddenNote(m, 'city')}</span></> : <span class="text-neutral-400">—</span>}</td>
+                {showSince && <td class="py-3 hidden md:table-cell">{m.memberSince ?? <span class="text-neutral-400">—</span>}</td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p id="no-results" class="hidden text-neutral-500 py-8 text-center">No members match that search.</p>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  const input = document.getElementById('member-search') as HTMLInputElement;
+  const rows = Array.from(document.querySelectorAll<HTMLTableRowElement>('#member-rows tr'));
+  const noResults = document.getElementById('no-results');
+  input?.addEventListener('input', () => {
+    const q = input.value.trim().toLowerCase();
+    let visible = 0;
+    for (const row of rows) {
+      const match = !q || (row.dataset.search ?? '').includes(q);
+      row.style.display = match ? '' : 'none';
+      if (match) visible++;
+    }
+    noResults?.classList.toggle('hidden', visible > 0);
+  });
+</script>
